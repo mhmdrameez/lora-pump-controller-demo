@@ -1,0 +1,887 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>E22-900T22D LoRa — STM32 Tank Nodes → ESP32-C3 Smart Plug (India 865–867 MHz)</title>
+<style>
+  :root{
+    --bg:#0d1420; --panel:#151f30; --panel2:#1c2840; --line:#2a3a58;
+    --text:#e6edf7; --muted:#8fa3c2; --accent:#3fb6ff; --green:#36d399;
+    --red:#ff6b6b; --amber:#ffbf47; --water:#2f8cff; --water2:#5fb4ff; --violet:#a78bfa; --pink:#f472b6;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:Segoe UI,Roboto,Arial,sans-serif;background:var(--bg);color:var(--text);line-height:1.5}
+  header{padding:28px 24px 10px;max-width:1320px;margin:auto}
+  h1{margin:0 0 4px;font-size:26px}
+  h2{font-size:20px;margin:34px 0 12px;border-left:4px solid var(--accent);padding-left:10px}
+  h3{margin:0 0 8px;font-size:16px}
+  p.sub{color:var(--muted);margin:0}
+  main{max-width:1320px;margin:auto;padding:0 24px 60px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px}
+  code,.mono{font-family:Consolas,Menlo,monospace}
+  code{background:#0a101a;border:1px solid var(--line);border-radius:5px;padding:0 5px;font-size:13px}
+  table{border-collapse:collapse;width:100%;font-size:14px}
+  th,td{border:1px solid var(--line);padding:7px 9px;text-align:left;vertical-align:top}
+  th{background:var(--panel2)}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  @media(max-width:980px){.grid2{grid-template-columns:1fr}}
+  .tag{display:inline-block;padding:1px 8px;border-radius:20px;font-size:12px;font-weight:600}
+  .t-blue{background:#16395c;color:#8fd0ff}.t-green{background:#14442f;color:#7ef0bd}
+  .t-red{background:#4c1e22;color:#ff9c9c}.t-amber{background:#4a3a12;color:#ffd78a}.t-violet{background:#2e2552;color:#cdbcff}.t-pink{background:#4a1d3a;color:#fbb6dc}
+  pre{background:#0a101a;border:1px solid var(--line);border-radius:10px;padding:12px;overflow:auto;font-size:13px;margin:0}
+  .note{font-size:13px;color:var(--muted);margin:10px 0 0}
+  .cfgbar{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+  .cfgbar span{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:4px 10px;font-size:13px}
+  .cfgbar b{color:var(--accent)}
+  .ok{color:var(--green)} .bad{color:var(--red)}
+
+  /* ================= STAGE ================= */
+  .stage{display:grid;grid-template-columns:1fr 210px 1.3fr;gap:10px;align-items:stretch}
+  @media(max-width:1150px){.stage{grid-template-columns:1fr}}
+  .txcol{display:flex;flex-direction:column;gap:10px}
+  .device{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px;position:relative}
+  .device.n2{border-color:#4a2a44}
+  .device h3 span{color:var(--muted);font-weight:400;font-size:12px}
+  .role{position:absolute;top:12px;right:12px}
+
+  .tank-wrap{display:flex;gap:14px;align-items:flex-end;margin-top:6px}
+  .tank{position:relative;width:130px;border:3px solid #7d93b5;border-top:none;border-radius:0 0 16px 16px;overflow:hidden;background:#0b1220;flex-shrink:0}
+  .tank.overflow{border-color:var(--red);box-shadow:0 0 18px var(--red)}
+  .water{position:absolute;left:0;right:0;bottom:0;height:40%;background:linear-gradient(180deg,var(--water2),var(--water));transition:height .2s linear}
+  .n2 .water{background:linear-gradient(180deg,#9ad1ff,#3c7fd6)}
+  .wave{position:absolute;top:-14px;left:0;width:200%;height:28px;
+        background:radial-gradient(circle at 25px -8px,transparent 18px,var(--water2) 19px) 0 0/50px 28px repeat-x;
+        animation:wave 2.2s linear infinite}
+  .wave.w2{top:-10px;opacity:.5;animation-duration:3.4s;animation-direction:reverse}
+  @keyframes wave{to{transform:translateX(-50%)}}
+  .bubble{position:absolute;bottom:0;width:6px;height:6px;border-radius:50%;background:#cfe8ff88;animation:rise 3s linear infinite}
+  @keyframes rise{to{transform:translateY(-220px);opacity:0}}
+  .mark{position:absolute;left:0;right:0;border-top:1px dashed;font-size:9px;padding-left:4px;z-index:2}
+  .mark.off{border-color:var(--red);color:#ffb3b3}
+  .mark.on{border-color:var(--amber);color:var(--amber)}
+  .inlet{position:absolute;top:0;right:18px;width:9px;height:0;background:var(--water2);opacity:.85;transition:height .3s;z-index:1}
+  .inlet.on{height:100%;animation:flow .4s linear infinite}
+  @keyframes flow{50%{opacity:.55}}
+  .sensor{position:absolute;top:0;left:50%;transform:translateX(-50%);width:34px;height:13px;background:#a9b8cf;border-radius:0 0 6px 6px;z-index:3}
+  .beam{position:absolute;top:13px;left:50%;width:2px;transform:translateX(-50%);height:100px;z-index:2;
+        background:repeating-linear-gradient(#ffe08a 0 4px,transparent 4px 8px);background-size:2px 8px;animation:beam .6s linear infinite;opacity:.8}
+  .beam.off{opacity:0}
+  @keyframes beam{to{background-position:0 8px}}
+
+  .meter{flex:1;min-width:140px}
+  .big{font-size:30px;font-weight:700;line-height:1.1}
+  .kv{font-size:13px;color:var(--muted)} .kv b{color:var(--text)}
+  select{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:2px 4px;font-size:12px}
+  .chsel{margin-top:6px;padding:6px 8px;border-radius:8px;background:#0b1220;border:1px solid var(--line)}
+  .chsel .kv{font-size:12px}
+
+  .lora{margin-top:10px;display:flex;align-items:center;gap:10px;background:#0b1220;border:1px solid var(--line);border-radius:10px;padding:7px 10px;flex-wrap:wrap}
+  .chip{width:66px;height:42px;border-radius:5px;background:linear-gradient(135deg,#1f4d8f,#123058);display:flex;align-items:center;justify-content:center;font:700 10px Consolas;color:#bfe0ff;position:relative;text-align:center}
+  .chip::before{content:"";position:absolute;right:-10px;top:-22px;width:4px;height:28px;background:#c9d4e4;border-radius:2px}
+  .chip.stm{background:linear-gradient(135deg,#2c3e50,#1b2633);color:#e5f1ff;width:58px}
+  .chip.stm::before{display:none}
+  .chip.esp{background:linear-gradient(135deg,#3b2a12,#21170a);color:#ffd78a;width:58px}
+  .chip.esp::before{display:none}
+  .led{width:10px;height:10px;border-radius:50%;background:#33415a;transition:.1s;margin:auto}
+  .led.tx{background:var(--red);box-shadow:0 0 10px var(--red)}
+  .led.rx{background:var(--green);box-shadow:0 0 10px var(--green)}
+  .led.aux{background:var(--amber);box-shadow:0 0 10px var(--amber)}
+  .pins{font-size:11px;color:var(--muted);line-height:1.3;text-align:center}
+  .pins.l{text-align:left}
+  .pins b{color:var(--text)}
+  .lvl{display:inline-block;min-width:34px;text-align:center;border-radius:4px;padding:0 4px;font:700 11px Consolas;background:#33415a;color:#cbd5e1}
+  .lvl.h{background:#4a3a12;color:#ffd78a}
+  .lvl.l{background:#16395c;color:#8fd0ff}
+  .modebadge{font:700 11px Consolas;padding:2px 8px;border-radius:6px;background:#33415a}
+  .modebadge.normal{background:#14442f;color:#7ef0bd}.modebadge.config{background:#2e2552;color:#cdbcff}
+
+  /* air */
+  .air{position:relative;background:radial-gradient(ellipse at center,#16253d 0%,transparent 70%);border-radius:16px;min-height:420px;overflow:hidden}
+  .air .freq{position:absolute;top:50%;left:0;right:0;transform:translateY(-50%);font-size:12px;color:var(--muted);text-align:center;padding:0 6px}
+  .packet{position:absolute;left:0;padding:4px 8px;border-radius:8px;font:600 11px Consolas;white-space:nowrap;transform:translate(-50%,-50%);opacity:0;background:var(--accent);color:#04121f;z-index:2}
+  .packet.n2p{background:var(--pink);color:#2a0618}
+  .packet.go{animation:toRight 1.1s ease-in-out forwards}
+  .packet.lost{animation:lost 1.1s ease-in forwards;background:var(--red)}
+  .packet.wrong{animation:fade 1.3s ease-out forwards;background:#5b6b86;color:#e6edf7}
+  @keyframes toRight{0%{left:0;opacity:0}10%{opacity:1}90%{opacity:1}100%{left:100%;opacity:0}}
+  @keyframes lost{0%{left:0;opacity:0}10%{opacity:1}55%{left:50%;opacity:1}100%{left:55%;opacity:0;transform:translate(-50%,60px)}}
+  @keyframes fade{0%{left:0;opacity:0}10%{opacity:1}60%{opacity:.8}100%{left:80%;opacity:0}}
+  .ring{position:absolute;left:0;width:20px;height:20px;border:2px solid var(--accent);border-radius:50%;transform:translate(-50%,-50%);animation:ring 1.2s ease-out forwards}
+  @keyframes ring{to{width:240px;height:240px;opacity:0}}
+  .xmark{position:absolute;right:6px;font:700 11px Consolas;color:#ff9c9c;background:#2a1216;border:1px solid #5a2228;border-radius:6px;padding:2px 6px;transform:translateY(-50%);opacity:0;animation:pop 1.6s ease forwards}
+  @keyframes pop{0%{opacity:0}15%{opacity:1}80%{opacity:1}100%{opacity:0}}
+  .air .state{position:absolute;bottom:10px;left:0;right:0;font-size:12px;color:var(--muted);text-align:center;padding:0 8px}
+  .lane{position:absolute;left:8px;right:8px;border-top:2px dashed #2a3a58}
+  .lane::after{content:"▶";position:absolute;right:-4px;top:-12px;color:#2a3a58}
+
+  /* plug */
+  .plug-row{display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap}
+  .hw{flex:1;min-width:230px}
+  .plug-box{display:flex;gap:14px;align-items:center;margin-top:6px}
+  .plug{width:96px;height:124px;border-radius:20px;background:linear-gradient(160deg,#f3f6fb,#c8d2e0);position:relative;box-shadow:0 8px 20px #0007;flex-shrink:0}
+  .plug .holes{position:absolute;top:30px;left:50%;transform:translateX(-50%);display:flex;gap:14px}
+  .plug .holes i{width:9px;height:22px;background:#38445a;border-radius:4px;display:block}
+  .plug .holes i:nth-child(2){height:11px;width:11px;border-radius:50%;margin-top:26px}
+  .plug .ring-led{position:absolute;bottom:16px;left:50%;transform:translateX(-50%);width:40px;height:7px;border-radius:5px;background:#9aa6b8;transition:.3s}
+  .plug.on .ring-led{background:var(--green);box-shadow:0 0 16px var(--green)}
+  .plug.boot .ring-led{background:var(--violet);box-shadow:0 0 12px var(--violet);animation:blink .6s infinite}
+  @keyframes blink{50%{opacity:.3}}
+  .pump{width:120px;height:100px;position:relative;flex-shrink:0}
+  .pump .body{position:absolute;left:4px;top:22px;width:80px;height:56px;border-radius:12px;background:#4b5d7a;border:2px solid #7d93b5}
+  .pump .fan{position:absolute;left:24px;top:30px;width:40px;height:40px;border-radius:50%;border:3px dashed #c4d2e8}
+  .pump.on .fan{animation:spin .5s linear infinite;border-color:var(--green)}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .pump .pipe{position:absolute;left:82px;top:36px;width:38px;height:12px;background:#7d93b5}
+  .pump.on .pipe{background:linear-gradient(90deg,var(--water),var(--water2),var(--water));background-size:30px 100%;animation:pipe .4s linear infinite}
+  @keyframes pipe{to{background-position:30px 0}}
+  .pump .lbl{position:absolute;left:4px;top:82px;font-size:12px;color:var(--muted)}
+  .chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+  .hwchip{font:11px Consolas;background:#0b1220;border:1px solid var(--line);border-radius:6px;padding:3px 7px;color:var(--muted)}
+  .hwchip b{color:var(--text)}
+
+  .phone{width:250px;border:8px solid #050a12;border-radius:28px;background:#0f172a;padding:10px;font-family:-apple-system,Segoe UI,Roboto,sans-serif;flex-shrink:0;box-shadow:0 10px 30px #0008;position:relative}
+  .phone .ph-h{display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:700;margin-bottom:8px}
+  .phone .dot{width:7px;height:7px;border-radius:50%;background:#ef4444;display:inline-block}
+  .phone .dot.ok{background:#22c55e;box-shadow:0 0 6px #22c55e}
+  .phone .cover{position:absolute;inset:0;border-radius:20px;background:#0f172aee;display:flex;align-items:center;justify-content:center;text-align:center;font-size:12px;color:#94a3b8;padding:20px;z-index:5}
+  .pc{background:#1e293b;border-radius:12px;padding:9px;margin-bottom:7px;font-size:11px;color:#94a3b8}
+  .pc .r{display:flex;justify-content:space-between;align-items:center;margin-bottom:5px}
+  .pc .lb{font-size:9px;text-transform:uppercase;letter-spacing:.08em}
+  .pill{padding:2px 8px;border-radius:999px;font-size:10px;font-weight:700;background:#334155;color:#cbd5e1}
+  .pill.on{background:#14532d;color:#4ade80}.pill.warn{background:#451a03;color:#fbbf24}.pill.err{background:#450a0a;color:#f87171}
+  .pc b{color:#e2e8f0}
+  .ptank{display:flex;gap:9px;align-items:center}
+  .ptb{width:34px;height:54px;border:2px solid #334155;border-radius:7px;position:relative;overflow:hidden}
+  .ptw{position:absolute;bottom:0;left:0;right:0;background:linear-gradient(#38bdf8,#0284c7);transition:height .6s}
+  .pbig{font-size:24px;font-weight:700;color:#e2e8f0;line-height:1}
+  .pbtns{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+  .pbtns button{border:0;border-radius:9px;padding:8px;font-size:12px;font-weight:700;color:#fff;cursor:pointer}
+  .pbtns .on{background:#16a34a}.pbtns .off{background:#dc2626}
+  .pbtns .au{grid-column:1/3;background:#2563eb}.pbtns .au.active{background:#1e3a8a;color:#93c5fd}
+  .pgrid{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+  .pgrid div{background:#0f172a;border-radius:8px;padding:5px 7px}
+  .pgrid b{font-size:14px;display:block}
+  .pmode{text-align:center;margin-top:5px;font-size:10px}
+  #pNodeTag.wrong{color:#f9a8d4}
+
+  .controls{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:14px 0}
+  .controls button,.scn button{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:9px;padding:8px 14px;cursor:pointer;font-size:14px}
+  .controls button:hover,.scn button:hover{border-color:var(--accent)}
+  .controls button.primary{background:var(--accent);color:#04121f;border-color:var(--accent);font-weight:600}
+  .controls button.boot{border-color:var(--violet);color:#cdbcff}
+  .controls button.warn{border-color:var(--amber);color:var(--amber)}
+  label.ctl{font-size:13px;color:var(--muted);display:flex;align-items:center;gap:6px}
+  .log{height:330px;overflow:auto;background:#0a101a;border:1px solid var(--line);border-radius:10px;padding:10px;font:12px/1.55 Consolas,monospace}
+  .log .tx{color:#8fd0ff}.log .rx{color:#7ef0bd}.log .rx2{color:#f9a8d4}.log .info{color:var(--muted)}.log .warn{color:var(--amber)}.log .ser{color:#e6edf7}.log .cfg{color:#cdbcff}.log .star{color:#7ef0bd;font-weight:700}.log .bad{color:#ff9c9c;font-weight:700}
+
+  .steps{list-style:none;margin:0;padding:0;counter-reset:s}
+  .steps li{position:relative;padding:6px 8px 6px 38px;border-radius:8px;font-size:13px;color:var(--muted);counter-increment:s;transition:.2s}
+  .steps li::before{content:counter(s);position:absolute;left:8px;top:7px;width:20px;height:20px;border-radius:50%;background:#33415a;color:#cbd5e1;font:700 11px Consolas;display:flex;align-items:center;justify-content:center}
+  .steps li b{color:var(--text);display:block;font-size:13px}
+  .steps li code{font-size:11px}
+  .steps li.done::before{content:"✓";background:#14442f;color:#7ef0bd}
+  .steps li.active{background:#1f2a48;outline:1px solid var(--violet);color:#dfe7f5}
+  .steps li.active::before{background:var(--violet);color:#160f33}
+
+  .scn{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
+  @media(max-width:1100px){.scn{grid-template-columns:1fr 1fr}}
+  .scn .s{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:12px;font-size:13px;display:flex;flex-direction:column;gap:6px}
+  .scn .s.cur{outline:2px solid var(--accent)}
+  .scn .s b{font-size:14px}
+  .scn .chs{font:12px Consolas;color:var(--muted)}
+  .scn button{margin-top:auto;font-size:13px;padding:6px 10px}
+
+  .chtable td.ok{color:var(--green);font-weight:600}.chtable td.bad{color:var(--red);font-weight:600}
+  .chtable tr.use td{background:#132a20}
+
+  .modes{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+  @media(max-width:900px){.modes{grid-template-columns:1fr 1fr}}
+  .mode{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px;font-size:13px;transition:.2s}
+  .mode b{display:block;font-size:14px;margin-bottom:4px}
+  .mode.live{outline:2px solid var(--green)}
+  .byte{display:inline-block;min-width:34px;text-align:center;border:1px solid var(--line);border-radius:6px;padding:4px 5px;margin:2px;font:12px Consolas;background:#0a101a}
+  .bgrp{display:inline-block;margin-right:10px;vertical-align:top;text-align:center}
+  .bgrp small{display:block;color:var(--muted);font-size:11px}
+  .b-node{border-color:#a78bfa}.b-dist{border-color:#3fb6ff}.b-volt{border-color:#36d399}
+  .b-cmd{border-color:#a78bfa}.b-ch{border-color:var(--amber);background:#2a220c;color:#ffd78a;font-weight:700}
+
+  /* simple control bar */
+  .simple{display:flex;flex-wrap:wrap;gap:12px;align-items:stretch;margin-bottom:12px}
+  .sbox{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;min-width:210px}
+  .sbox.n1{border-color:#1f4d8f}.sbox.n2{border-color:#6b2a55}.sbox.pl{border-color:#14532d}
+  .sbox .tt{font-weight:700;font-size:15px;display:flex;justify-content:space-between;align-items:center;gap:10px}
+  .sbox select{font-size:13px;padding:4px 6px}
+  .sw{position:relative;width:62px;height:30px;border-radius:30px;background:#33415a;border:0;cursor:pointer;transition:.2s;flex-shrink:0}
+  .sw::after{content:"OFF";position:absolute;top:3px;left:3px;width:30px;height:24px;border-radius:20px;background:#cbd5e1;color:#33415a;font:700 9px Segoe UI;display:flex;align-items:center;justify-content:center;transition:.2s}
+  .sw.on{background:var(--green)}
+  .sw.on::after{content:"ON";left:29px;color:#14532d}
+  .quick{display:flex;flex-direction:column;gap:6px;justify-content:center}
+  .quick button{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:9px;padding:7px 14px;cursor:pointer;font-size:14px;text-align:left}
+  .quick button:hover{border-color:var(--accent)}
+  .quick button.cur{background:var(--accent);color:#04121f;border-color:var(--accent);font-weight:700}
+  .device.off{opacity:.4;filter:grayscale(.7)}
+  .offbadge{display:none;position:absolute;top:44%;left:50%;transform:translate(-50%,-50%);background:#0b1220ee;border:2px solid var(--red);color:#ff9c9c;padding:6px 16px;border-radius:10px;font-weight:700;z-index:9}
+  .device.off .offbadge{display:block}
+  details.more{margin-top:30px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 18px}
+  details.more>summary{cursor:pointer;font-size:17px;font-weight:700;color:var(--accent)}
+  details.more[open]>summary{margin-bottom:8px}
+
+  .dec{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:6px}
+  @media(max-width:900px){.dec{grid-template-columns:1fr}}
+  .dec div{border-radius:10px;padding:10px;font-size:13px;border:1px solid var(--line);background:var(--panel2)}
+  .dec .hl{outline:2px solid var(--accent);background:#173052}
+</style>
+</head>
+<body>
+<header>
+  <h1>E22-900T22D LoRa — STM32 Tank Nodes ➜ ESP32-C3 Smart Plug</h1>
+  <p class="sub">Two STM32 tank sensor nodes transmit a 12-byte <code>LoraMessage</code>. The ESP32-C3 smart plug (<code>socket_1.ino</code>) receives only the channel it is set to, switches the pump and shows everything on its web dashboard. Change any channel and watch what happens.</p>
+  <div class="cfgbar">
+    <span>Plug channel <b id="hdrCh">16</b></span>
+    <span>Frequency <b id="hdrF">866.125 MHz</b></span>
+    <span>India licence-free band <b>865–867 MHz</b> <span id="hdrOk" class="ok">✓ inside</span></span>
+    <span>UART <b>9600 8N1</b></span>
+    <span>Payload <b>12 bytes</b></span>
+  </div>
+</header>
+
+<main>
+
+<h2>1. Live simulation — pick a node and watch</h2>
+<div class="simple">
+  <div class="sbox n1">
+    <div class="tt">📡 Node 1 · Tank A <button class="sw on" id="n1Pwr" title="Turn Node 1 on/off"></button></div>
+    <div class="kv">Channel <select id="n1Ch"></select></div>
+  </div>
+  <div class="sbox n2">
+    <div class="tt">📡 Node 2 · Tank B <button class="sw on" id="n2Pwr" title="Turn Node 2 on/off"></button></div>
+    <div class="kv">Channel <select id="n2Ch"></select></div>
+  </div>
+  <div class="sbox pl">
+    <div class="tt">🔌 Smart plug</div>
+    <div class="kv">Listens on <select id="plugCh"></select></div>
+  </div>
+  <div class="quick">
+    <button id="qOnly1">● Only Node 1</button>
+    <button id="qOnly2">● Only Node 2</button>
+    <button id="qBoth">● Both nodes</button>
+  </div>
+</div>
+<div class="stage">
+  <div class="txcol" id="txcol"></div>
+
+  <div class="air" id="air">
+    <div class="lane" style="top:26%"></div>
+    <div class="lane" style="top:76%"></div>
+    <div class="freq">Smart plug listens on<br><b style="color:var(--text);font-size:14px" id="airFreq">CH 16 · 866.125 MHz</b><br>one-way · no ACK</div>
+    <div class="state" id="airState">Smart plug is powering up…</div>
+  </div>
+
+  <div class="device">
+    <span class="role tag t-green">RECEIVER</span>
+    <h3>Smart plug — socket_1 <span>(ESP32-C3 + relay + HLW8012 + E22)</span></h3>
+    <div class="plug-row">
+      <div class="hw">
+        <div class="plug-box">
+          <div class="plug" id="plug"><div class="holes"><i></i><i></i><i></i></div><div class="ring-led"></div></div>
+          <div class="pump" id="pump"><div class="body"></div><div class="fan"></div><div class="pipe"></div><div class="lbl">Pump ➜ Tank A</div></div>
+        </div>
+        <div class="chips">
+          <span class="hwchip">RELAY GPIO10: <b id="relayTxt">LOW</b></span>
+          <span class="hwchip">autoMode: <b id="autoTxt">true</b></span>
+          <span class="hwchip">sensorOnline(): <b id="onlineTxt">false</b></span>
+          <span class="hwchip">tank.node: <b id="tnodeTxt">0</b></span>
+          <span class="hwchip">lastSeen: <b id="seenTxt">never</b></span>
+          <span class="hwchip">loop(): <b id="loopTxt">not started</b></span>
+        </div>
+        <div class="chsel">
+          <div class="kv">Plug E22 channel: <b id="plugChTxt">16</b> <span id="plugChInfo"></span></div>
+          <label class="kv" style="display:flex;gap:6px;align-items:center;margin-top:4px"><input type="checkbox" id="filter"> Apply fix: accept only Node 1 (<code>if (node != 1) return;</code>)</label>
+        </div>
+        <div class="lora">
+          <div class="chip esp">ESP32<br>-C3</div>
+          <div class="chip">E22-900<br>T22D</div>
+          <div><div class="led" id="bRx"></div><div class="pins">RX</div></div>
+          <div><div class="led" id="bAux"></div><div class="pins">AUX</div></div>
+          <div class="pins l">
+            M0 <span class="lvl" id="m0">—</span> M1 <span class="lvl" id="m1">—</span>
+            &nbsp;<span class="modebadge" id="modeBadge">NOT DRIVEN</span><br>
+            RX=GPIO7 TX=GPIO6 · AUX=4 M0=5 M1=3
+          </div>
+        </div>
+      </div>
+
+      <div class="phone">
+        <div class="cover" id="phoneCover">📶 Web page not reachable yet.<br>The plug is still in <code>setup()</code>.</div>
+        <div class="ph-h"><span>💧 Pump Controller</span><span style="font-size:10px;color:#94a3b8"><span class="dot" id="pDot"></span> <span id="pConn">Offline</span></span></div>
+        <div class="pc">
+          <div class="r"><span class="lb">LoRa module</span><span class="pill" id="pLora">--</span></div>
+          <div id="pLoraInfo">Checking module…</div>
+        </div>
+        <div class="pc">
+          <div class="r"><span class="lb">Tank</span><span class="pill" id="pSensor">WAITING</span></div>
+          <div class="ptank">
+            <div class="ptb"><div class="ptw" id="pWater" style="height:0"></div></div>
+            <div>
+              <div class="pbig"><span id="pLevel">--</span><small style="font-size:12px;color:#94a3b8"> %</small></div>
+              <div>Distance: <b id="pDist">--</b> cm</div>
+              <div>🔋 <b id="pBatt">--</b> V · <span id="pNodeTag">Node <b id="pNode">--</b></span></div>
+              <div id="pSeen">no data yet</div>
+            </div>
+          </div>
+        </div>
+        <div class="pc">
+          <div class="r"><span class="lb">Motor</span><span class="pill" id="pState">STOPPED</span></div>
+          <div class="pbtns">
+            <button class="on" id="pOn">Turn ON</button>
+            <button class="off" id="pOff">Turn OFF</button>
+            <button class="au active" id="pAuto">✓ Auto mode active</button>
+          </div>
+          <div class="pmode" id="pMode">Auto: ON below 100 cm, OFF at 30 cm</div>
+        </div>
+        <div class="pc">
+          <div class="r"><span class="lb">Motor readings (HLW8012)</span></div>
+          <div class="pgrid">
+            <div>Voltage<b id="pV">--</b></div><div>Current<b id="pI">--</b></div>
+            <div>Power<b id="pP">--</b></div><div>PF<b id="pPF">--</b></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="controls">
+  <button class="primary" id="btnRun">⏸ Pause</button>
+  <button class="boot" id="btnBoot">🔄 Power-cycle smart plug</button>
+  <button id="btnUse">🚿 Heavy use in Tank A</button>
+  <label class="ctl">Tank A usage <input type="range" id="use" min="1" max="10" value="4"></label>
+  <label class="ctl"><input type="checkbox" id="loss"> Packet loss (40%)</label>
+  <span class="note" style="margin:0">Demo timing: <code>SENSOR_TIMEOUT_MS</code> 300 s → 20 s</span>
+</div>
+
+<details class="more" style="margin-top:0"><summary>Ready-made channel scenarios (click to open)</summary>
+<div class="scn" id="scn"></div>
+</details>
+
+<div class="grid2" style="margin-top:16px">
+  <div class="card">
+    <h3>First connection — what the smart plug does after power-on</h3>
+    <ol class="steps" id="steps"></ol>
+  </div>
+  <div>
+    <h3>Smart plug Serial monitor (115200) + UART bytes to/from its E22</h3>
+    <div class="log" id="log"></div>
+  </div>
+</div>
+
+<details class="more"><summary>More details — pump logic, India channels, first connection, STM32 sender, things to check</summary>
+<div class="card" style="margin-top:16px">
+  <h3>runAutoLogic() — what decides the relay</h3>
+  <div class="dec">
+    <div id="d1"><b>distance ≥ 100 cm</b><br>Tank is low ➜ <code>setRelay(true)</code></div>
+    <div id="d2"><b>30 &lt; distance &lt; 100</b><br>Hysteresis: keep the current state</div>
+    <div id="d3"><b>distance ≤ 30 cm</b><br>Tank is full ➜ <code>setRelay(false)</code></div>
+  </div>
+  <div class="dec" style="grid-template-columns:1fr 1fr">
+    <div id="d4"><b>autoMode == false</b><br>Web <code>/on</code> or <code>/off</code> was pressed. Tank data is ignored until <code>/auto</code>.</div>
+    <div id="d5"><b>!sensorOnline()</b><br>No packet on the plug's channel for 5 min ➜ pump OFF (fail-safe).</div>
+  </div>
+  <p class="note"><b>Important:</b> <code>runAutoLogic()</code> uses <code>tank.distance</code> from <i>whichever</i> packet arrived last. <code>socket_1.ino</code> stores <code>tank.node</code> but never checks it, so any node on the same channel controls the pump.</p>
+</div>
+
+<!-- ================= CHANNELS ================= -->
+<h2>2. Channels in India</h2>
+<div class="grid2">
+  <div class="card">
+    <h3>Frequency = 850.125 + CH (MHz)</h3>
+    <table class="chtable" id="chtable"></table>
+    <p class="note">In India, 865–867 MHz is licence-exempt for low-power devices (up to 1 W ERP). The E22 at 22 dBm (~160 mW) fits within this power limit. With 125 kHz LoRa bandwidth, only <b>CH 15</b> and <b>CH 16</b> fall completely inside the band. CH 18 (868.125 MHz) is the E22 factory default, so <b>it must be changed</b> on every module used in India.</p>
+  </div>
+  <div class="card">
+    <h3>How to change the channel</h3>
+    <ol style="margin:0;padding-left:18px;font-size:14px">
+      <li>Set <b>M0 = HIGH, M1 = HIGH</b> (configuration mode), and wait for AUX HIGH.</li>
+      <li>Write the channel register at 9600 baud, or use Ebyte's <b>RF Setting</b> tool with a USB-TTL adapter (easiest).
+        <ul style="margin:4px 0">
+          <li>E22 (channel is REG2 at address 05H): <code>C0 05 01 10</code> ➜ CH 16</li>
+          <li>E220 layout (channel at 04H, what <code>LoRa_E220</code> uses): <code>C0 04 01 10</code></li>
+        </ul>
+      </li>
+      <li>The module echoes <code>C1 …</code>. <code>C0</code> saves to flash, so the setting survives power-off.</li>
+      <li>Set M0 and M1 back to LOW (Normal mode).</li>
+      <li><b>Do the same on every module that must talk to each other.</b> Nothing in the protocol "finds" the other channel automatically.</li>
+    </ol>
+    <p class="note">After you change the plug's channel, press <b>Re-check</b> on the dashboard (<code>/loracheck</code>) or restart it. The simulation restarts the plug for you when you change its channel.</p>
+  </div>
+</div>
+
+<!-- ================= FIRST CONNECTION ================= -->
+<h2>3. How the link is made the first time</h2>
+<div class="grid2">
+  <div class="card">
+    <h3>No pairing — just the same settings</h3>
+    <table>
+      <tr><th>Setting</th><th>STM32 Node 1 (Tank A)</th><th>ESP32-C3 plug</th><th>STM32 Node 2 (Tank B)</th></tr>
+      <tr><td>Channel</td><td id="tN1">16</td><td id="tP">16</td><td id="tN2">15</td></tr>
+      <tr><td>Air data rate</td><td colspan="3">must be equal (e.g. 2.4 kbps)</td></tr>
+      <tr><td>Address / NETID / key</td><td colspan="3">must match (or the sender uses broadcast 0xFFFF)</td></tr>
+      <tr><td>UART baud</td><td>STM32 USART 9600</td><td><code>Serial1.begin(9600)</code></td><td>STM32 USART 9600</td></tr>
+      <tr><td>Result</td><td id="rN1">✓ heard</td><td>—</td><td id="rN2">✕ not heard</td></tr>
+    </table>
+    <p class="note">The plug's E22 only demodulates its own channel. A node on another channel is never seen: no bytes on GPIO7, nothing in the Serial log. That is how two systems can share the same area without disturbing each other.</p>
+  </div>
+  <div class="card">
+    <h3><code>checkLora()</code> at boot reads the channel</h3>
+    <div>ESP32-C3 ➜ E22 &nbsp;
+      <span class="bgrp"><span class="byte b-cmd">C1</span><small>read</small></span><span class="bgrp"><span class="byte b-cmd">00</span><small>from 00H</small></span><span class="bgrp"><span class="byte b-cmd">08</span><small>8 regs</small></span>
+    </div>
+    <div style="margin-top:6px">E22 ➜ ESP32-C3 &nbsp;
+      <span class="bgrp"><span class="byte b-cmd">C1</span><span class="byte b-cmd">00</span><span class="byte b-cmd">08</span><small>echo</small></span>
+      <span class="bgrp"><span class="byte">00</span><span class="byte">00</span><small>ADDH ADDL</small></span>
+      <span class="bgrp"><span class="byte">62</span><small>REG0</small></span>
+      <span class="bgrp"><span class="byte">00</span><small>REG1</small></span>
+      <span class="bgrp"><span class="byte b-ch" id="chByte">10</span><small id="chByteLbl">CHAN = 16</small></span>
+      <span class="bgrp"><span class="byte">00</span><small>REG3</small></span>
+      <span class="bgrp"><span class="byte">00</span><span class="byte">00</span><small>CRYPT</small></span>
+    </div>
+    <p class="note">Register order as the <code>LoRa_E220</code> library reads it. Only CHAN follows the selected plug channel. The other values are typical defaults. In config mode (M0=M1=HIGH) the radio is OFF, so packets sent at that moment are missed.</p>
+  </div>
+</div>
+
+<h3 style="margin-top:20px">Modes (M1, M0) <span class="note" style="margin:0">— the plug's current mode is outlined</span></h3>
+<div class="modes">
+  <div class="mode" id="mode0"><b>Mode 0 — Normal</b>M1=0, M0=0<br>Send and receive on the set channel.</div>
+  <div class="mode" id="mode1"><b>Mode 1 — WOR TX</b>M1=0, M0=1<br>Long preamble that wakes WOR receivers.</div>
+  <div class="mode" id="mode2"><b>Mode 2 — WOR RX</b>M1=1, M0=0<br>Low-power listening. A battery STM32 node could sleep here.</div>
+  <div class="mode" id="mode3"><b>Mode 3 — Config / Sleep</b>M1=1, M0=1<br>Radio off. Registers at 9600. Used to read or change the channel.</div>
+</div>
+
+<!-- ================= STM32 SENDER ================= -->
+<h2>4. Transmitter: STM32 tank sensor node</h2>
+<div class="grid2">
+  <div class="card">
+    <h3>Example wiring (STM32F103 "Blue Pill")</h3>
+    <table>
+      <tr><th>Signal</th><th>STM32</th><th>Goes to</th></tr>
+      <tr><td>USART1 TX</td><td>PA9</td><td>E22 RXD</td></tr>
+      <tr><td>USART1 RX</td><td>PA10</td><td>E22 TXD</td></tr>
+      <tr><td>M0 / M1</td><td>PB0 / PB1</td><td>E22 M0 / M1 (LOW = Normal)</td></tr>
+      <tr><td>AUX</td><td>PA8</td><td>E22 AUX (wait for HIGH before sending)</td></tr>
+      <tr><td>TRIG / ECHO</td><td>PA0 / PA1</td><td>Ultrasonic sensor (JSN-SR04T etc.)</td></tr>
+      <tr><td>Battery</td><td>PA4 (ADC)</td><td>Through a resistor divider</td></tr>
+    </table>
+    <p class="note">The pins are only an example, because your STM32 code was not in the folders. STM32 and E22 both run on 3.3 V logic, so they connect directly.</p>
+  </div>
+  <div class="card">
+    <h3>What the STM32 must send (matches <code>socket_1.ino</code>)</h3>
+<pre>struct LoraMessage {          // identical on STM32 and ESP32-C3
+  byte Node[4];
+  byte Distance[4];
+  byte Voltage[4];
+} msg;
+
+int   node = 1;                      // Node 2 uses 2
+float dist = readUltrasonicCm();
+float volt = readBatteryV();
+memcpy(msg.Node,     &amp;node, 4);
+memcpy(msg.Distance, &amp;dist, 4);
+memcpy(msg.Voltage,  &amp;volt, 4);
+
+e22.sendMessage(&amp;msg, sizeof(msg));  // 12 bytes, on CH 16</pre>
+    <p class="note">STM32 (ARM Cortex-M) and ESP32-C3 (RISC-V) are both <b>little-endian</b>, with a 4-byte <code>int</code> and IEEE-754 <code>float</code>. So the 12 bytes mean the same on both sides. The struct is only byte arrays, so there is no padding.</p>
+  </div>
+</div>
+
+<h3 style="margin-top:20px">Last packet in the air — live</h3>
+<div class="card"><div id="bytes"></div></div>
+
+<!-- ================= CHECKS ================= -->
+<h2>5. Things to check</h2>
+<div class="grid2">
+  <div class="card">
+    <h3><span class="tag t-red">Important</span> Two nodes on one channel control the same pump</h3>
+    <p style="font-size:14px;margin:0">Try the <b>"Other node on same channel"</b> scenario. The plug accepts Node 2's readings, and the pump starts following Tank B. Tank A may overflow or run dry. Give each system its own channel. To be safe, also filter on the node ID in <code>LoraLoop()</code>:</p>
+<pre style="margin-top:8px">int node; memcpy(&amp;node, msg.Node, 4);
+if (node != MY_TANK_NODE) {   // e.g. #define MY_TANK_NODE 1
+  rsc.close();
+  return;                     // ignore other tanks
+}</pre>
+  </div>
+  <div class="card">
+    <h3><span class="tag t-amber">Fail-safe</span> If the sensor node's channel changes</h3>
+    <p style="font-size:14px;margin:0">If Node 1 is moved to another channel by mistake, the plug stops hearing it. After <code>SENSOR_TIMEOUT_MS</code> (5 min) the dashboard shows <b>SENSOR LOST</b> and the pump turns OFF. Tank A then is not refilled until the channels match again.</p>
+  </div>
+  <div class="card">
+    <h3><span class="tag t-amber">Library</span> <code>LoRa_E220</code> with an E22 module</h3>
+    <p style="font-size:14px;margin:0">Normal-mode send and receive is plain UART and works. The register order differs: on the E22 the channel is REG2 (05H). Check the real channel with Ebyte's RF Setting tool, and don't write the configuration with the E220 library.</p>
+  </div>
+  <div class="card">
+    <h3><span class="tag t-amber">Risk</span> LoRa is ignored until Wi-Fi connects</h3>
+    <p style="font-size:14px;margin:0"><code>setup()</code> waits in <code>while (wifiMulti.run() != WL_CONNECTED)</code>. Packets pile up in the Serial1 buffer and the pump isn't controlled. If the router is off, this never ends.</p>
+  </div>
+</div>
+
+</details>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const TIMEOUT = 20000, ON_CM = 100, OFF_CM = 30;
+const CHS = [6, 15, 16, 17, 18];
+const freq = ch => (850.125 + ch).toFixed(3);
+const india = ch => (850.125 + ch - 0.0625) >= 865 && (850.125 + ch + 0.0625) <= 867;
+const hex2 = n => n.toString(16).toUpperCase().padStart(2,'0');
+
+let running = true, burst = 0, simT = 0;
+let plugCh = 16, filterOn = false;
+let relayOn = false, autoMode = true;
+let tank = {node:0, distance:0, battery:0, lastSeen:0};
+let lastMeasured = 0, lastNodeSeen = 0, overflowWarned = false;
+let loraMode = 'off', booted = false, webUp = false, loraOk = null, gotFirst = false, uartBuf = [], bootId = 0;
+
+const nodes = [
+  {id:1, k:'n1', name:'Tank A', ch:16, dist:80, batt:4.10, every:3000, last:0,    plugged:true, lane:26, tankH:210, fed:true,  cls:''},
+  {id:2, k:'n2', name:'Tank B', ch:15, dist:60, batt:3.85, every:4000, last:1500, plugged:true, lane:76, tankH:140, fed:false, cls:'n2p'},
+];
+
+/* ---------- build UI ---------- */
+function chOptions(sel){
+  return CHS.map(c=>`<option value="${c}" ${c===sel?'selected':''}>CH ${c} · ${freq(c)} MHz ${india(c)?'✓':'✕'}</option>`).join('');
+}
+function nodeCard(n){
+  return `
+  <div class="device ${n.k}" id="${n.k}Card">
+    <div class="offbadge">⏻ NODE ${n.id} OFF — not transmitting</div>
+    <span class="role tag ${n.id===1?'t-blue':'t-pink'}">TX · NODE ${n.id}</span>
+    <h3>${n.name} sensor node <span>(STM32 + ultrasonic + battery + E22)</span></h3>
+    <div class="tank-wrap">
+      <div class="tank" id="${n.k}Tank" style="height:${n.tankH}px">
+        <div class="sensor"></div>
+        <div class="beam" id="${n.k}Beam"></div>
+        ${n.fed?`<div class="inlet" id="${n.k}Inlet"></div>`:''}
+        <div class="water" id="${n.k}Water"><div class="wave"></div><div class="wave w2"></div></div>
+        <div class="mark off" style="bottom:90%">${n.fed?'OFF ≤ 30 cm':'30 cm'}</div>
+        <div class="mark on" style="bottom:20%">${n.fed?'ON ≥ 100 cm':'100 cm'}</div>
+      </div>
+      <div class="meter">
+        <div class="kv">Measured distance</div>
+        <div class="big" id="${n.k}Dist">--</div>
+        <div class="kv">Node ID: <b>${n.id}</b> · 🔋 <b id="${n.k}Batt">--</b></div>
+        <div class="kv">Sends every <b>${n.every/1000} s</b> · <b id="${n.k}State">ONLINE</b></div>
+        ${n.fed?'<div class="kv">Filled by the smart-plug pump</div>':'<div class="kv">Another tank (its own pump)</div>'}
+        <div class="chsel">
+          <div class="kv">E22 channel: <b id="${n.k}ChTxt"></b></div>
+          <div class="kv" id="${n.k}Match"></div>
+        </div>
+      </div>
+    </div>
+    <div class="lora">
+      <div class="chip stm">STM32</div>
+      <div class="chip">E22-900<br>T22D</div>
+      <div><div class="led" id="${n.k}Tx"></div><div class="pins">TX</div></div>
+      <div><div class="led" id="${n.k}Aux"></div><div class="pins">AUX</div></div>
+      <div class="pins l">USART1 PA9/PA10 · 9600<br>M0=0 M1=0 (Normal)</div>
+    </div>
+  </div>`;
+}
+$('txcol').innerHTML = nodes.map(nodeCard).join('');
+$('plugCh').innerHTML = chOptions(plugCh);
+nodes.forEach(n => $(n.k+'Ch').innerHTML = chOptions(n.ch));
+$('chtable').innerHTML = '<tr><th>CH</th><th>Frequency</th><th>India 865–867</th><th>Note</th></tr>' +
+  CHS.map(c=>`<tr class="${c===16?'use':''}"><td>${c} (0x${hex2(c)})</td><td>${freq(c)} MHz</td><td class="${india(c)?'ok':'bad'}">${india(c)?'✓ inside':'✕ outside'}</td><td>${
+    c===6?'old setting':c===15?'Node 2 / second system':c===16?'<b>recommended for this system</b>':c===17?'edge goes past 867.0':'E22 factory default'}</td></tr>`).join('');
+
+/* bubbles */
+nodes.forEach(n=>{ const w=$(n.k+'Water'); for(let i=0;i<6;i++){ const b=document.createElement('div'); b.className='bubble';
+  b.style.left=(10+Math.random()*100)+'px'; b.style.animationDelay=(Math.random()*3)+'s'; b.style.animationDuration=(2+Math.random()*2)+'s'; w.appendChild(b);} });
+
+/* ---------- scenarios ---------- */
+const SCN = [
+  {t:'Normal (India)', n1:16, n2:15, p:16, f:false, d:'Node 1 and the plug on CH 16. Node 2 on CH 15 is ignored. The pump follows Tank A.'},
+  {t:'Sensor node changed channel', n1:17, n2:15, p:16, f:false, d:'Node 1 moved to CH 17. The plug hears nobody ➜ SENSOR LOST after the timeout ➜ pump OFF.'},
+  {t:'Other node on same channel', n1:16, n2:16, p:16, f:false, d:'Both nodes on CH 16. Readings alternate, and the pump follows Tank B too. ⚠ wrong control.'},
+  {t:'Same channel + node filter', n1:16, n2:16, p:16, f:true,  d:'Both on CH 16, but the plug drops Node 2 packets (code fix). The pump follows Tank A only.'},
+  {t:'Plug moved to CH 15', n1:16, n2:15, p:15, f:false, d:'Plug re-programmed to CH 15. It now listens to Node 2 and ignores its own tank.'},
+];
+$('scn').innerHTML = SCN.map((s,i)=>`<div class="s" id="scn${i}"><b>${s.t}</b><span class="chs">N1 CH${s.n1} · Plug CH${s.p} · N2 CH${s.n2}${s.f?' · filter':''}</span><span>${s.d}</span><button data-i="${i}">▶ Try it</button></div>`).join('');
+document.querySelectorAll('#scn button').forEach(b=>b.onclick=()=>applyScenario(+b.dataset.i));
+function applyScenario(i){
+  const s = SCN[i];
+  log('info', `── Scenario: ${s.t} ──`);
+  setNodeCh(nodes[0], s.n1); setNodeCh(nodes[1], s.n2);
+  filterOn = s.f; $('filter').checked = s.f;
+  if(s.p !== plugCh) setPlugCh(s.p); else render();
+  markScenario();
+}
+function markScenario(){
+  SCN.forEach((s,i)=>$('scn'+i).classList.toggle('cur', s.n1===nodes[0].ch && s.n2===nodes[1].ch && s.p===plugCh && s.f===filterOn));
+}
+
+/* ---------- boot ---------- */
+function stepsDef(){
+  return [
+    ['Power on', 'RELAY GPIO10 = LOW (pump OFF), <code>Serial.begin(115200)</code>, banner'],
+    ['Open UART to the E22', '<code>Serial1.begin(9600, SERIAL_8N1, RX=7, TX=6)</code>'],
+    ['lora.begin()', 'M0=LOW, M1=LOW ➜ Normal mode, wait for AUX HIGH'],
+    ['checkLora() ➜ config mode', '<code>getConfiguration()</code>: M0=HIGH, M1=HIGH (mode 3, radio OFF)'],
+    ['Read registers', 'ESP32-C3 ➜ E22: <code>C1 00 08</code>'],
+    ['Module answers', `E22 ➜ ESP32-C3: <code>C1 00 08 00 00 62 00 <b>${hex2(plugCh)}</b> 00 00 00</code> ➜ CHAN = ${plugCh}`],
+    [`Back to Normal mode on CH ${plugCh}`, `Serial: <code>LoRa module: DETECTED Address: 0x0 Channel: ${plugCh}</code> · radio tuned to ${freq(plugCh)} MHz`],
+    ['Wi-Fi, ESP-NOW, web server', 'Blocks in <code>while(wifiMulti.run()…)</code>. Packets on CH '+plugCh+' wait in the Serial1 buffer'],
+    ['loop() starts', '<code>server.handleClient()</code> + <code>LoraLoop()</code>. Dashboard: LoRa DETECTED, Tank WAITING'],
+    [`First packet on CH ${plugCh} ★`, '<code>receiveMessage(12)</code> ➜ <code>tank.lastSeen</code> set ➜ <code>sensorOnline()</code> = true ➜ <code>runAutoLogic()</code>'],
+  ];
+}
+function drawSteps(){ $('steps').innerHTML = stepsDef().map((s,i)=>`<li id="st${i}"><b>${s[0]}</b>${s[1]}</li>`).join(''); }
+function stepAt(i){ const n=stepsDef().length; for(let k=0;k<n;k++){ const li=$('st'+k); li.classList.toggle('done', k<i); li.classList.toggle('active', k===i);} }
+function stepsAllDone(){ document.querySelectorAll('#steps li').forEach(li=>{li.classList.add('done');li.classList.remove('active');}); }
+
+function setPins(mode){
+  loraMode = mode;
+  const set=(el,v)=>{ el.textContent = v===null?'—':(v?'HIGH':'LOW'); el.className='lvl'+(v===null?'':(v?' h':' l')); };
+  const b=$('modeBadge');
+  if(mode==='off'){ set($('m0'),null); set($('m1'),null); b.textContent='NOT DRIVEN'; b.className='modebadge'; }
+  if(mode==='normal'){ set($('m0'),false); set($('m1'),false); b.textContent='MODE 0 · NORMAL'; b.className='modebadge normal'; }
+  if(mode==='config'){ set($('m0'),true); set($('m1'),true); b.textContent='MODE 3 · CONFIG'; b.className='modebadge config'; }
+  ['mode0','mode1','mode2','mode3'].forEach(id=>$(id).classList.remove('live'));
+  if(mode==='normal') $('mode0').classList.add('live');
+  if(mode==='config') $('mode3').classList.add('live');
+}
+const sleep = ms => new Promise(r=>setTimeout(r, ms));
+async function wait(ms, id){ let left=ms; while(left>0){ await sleep(100); if(id!==bootId) throw 'cancel'; if(running) left-=100; } }
+
+async function boot(){
+  const id = ++bootId;
+  relayOn=false; autoMode=true; tank={node:0,distance:0,battery:0,lastSeen:0};
+  booted=false; webUp=false; loraOk=null; gotFirst=false; uartBuf=[]; lastNodeSeen=0;
+  drawSteps(); $('plug').classList.add('boot'); setPins('off');
+  $('loopTxt').textContent='not started';
+  $('airState').textContent='Smart plug is powering up…';
+  ['d1','d2','d3','d4','d5'].forEach(i=>$(i).classList.remove('hl'));
+  render();
+  try{
+    stepAt(0);
+    log('ser','===========================================');
+    log('ser','PUMP CONTROLLER (LoRa + ESP-NOW GATEWAY)');
+    log('ser','===========================================');
+    await wait(1100,id);
+    stepAt(1); log('info','Serial1.begin(9600, SERIAL_8N1, 7, 6)'); await wait(1000,id);
+    stepAt(2); setPins('normal'); flash('bAux','aux',700); log('info','lora.begin(): M0=LOW M1=LOW, waiting for AUX HIGH…'); await wait(1100,id);
+    stepAt(3); setPins('config'); flash('bAux','aux',600); log('cfg','getConfiguration(): M0=HIGH M1=HIGH → mode 3 (radio OFF)'); await wait(1100,id);
+    stepAt(4); log('cfg','ESP32-C3 TX ➜ E22 RXD:  C1 00 08'); await wait(1000,id);
+    stepAt(5); flash('bAux','aux',500); log('cfg',`E22 TXD ➜ ESP32-C3 RX:  C1 00 08 | 00 00 | 62 | 00 | ${hex2(plugCh)} | 00 | 00 00`); await wait(1100,id);
+    stepAt(6); setPins('normal'); loraOk=true;
+    log('ser','LoRa module: DETECTED'); log('ser',`  Address: 0x0  Channel: ${plugCh}`);
+    $('airState').textContent=`Plug E22 listening on CH ${plugCh}`;
+    await wait(1100,id);
+    stepAt(7);
+    let dots='Connecting to WiFi '; for(let k=0;k<5;k++){ dots+='.'; await wait(500,id); }
+    log('ser', dots+' Done'); log('ser','ESP - Now Init Success'); log('ser','WEB server started');
+    webUp=true; render(); await wait(700,id);
+    stepAt(8); $('loopTxt').textContent='running'; $('plug').classList.remove('boot');
+    log('info', `loop() started — ${uartBuf.length} packet(s) waiting in the Serial1 buffer`);
+    uartBuf.splice(0).forEach(p=>processPkt(p,true));
+    booted=true; hlw(); runAutoLogic();
+    if(!gotFirst) $('airState').textContent=`Waiting for a packet on CH ${plugCh}…`;
+  }catch(e){ if(e!=='cancel') throw e; }
+}
+
+/* ---------- helpers ---------- */
+function log(cls, msg){
+  const el=$('log'), d=document.createElement('div'); d.className=cls; d.textContent=msg; el.appendChild(d); el.scrollTop=el.scrollHeight;
+  while(el.children.length>300) el.removeChild(el.firstChild);
+}
+function flash(id, cls, ms=600){ const e=$(id); if(!e) return; e.classList.add(cls); setTimeout(()=>e.classList.remove(cls), ms); }
+function packet(node, dist, volt){
+  const b=new DataView(new ArrayBuffer(12)); b.setInt32(0,node,true); b.setFloat32(4,dist,true); b.setFloat32(8,volt,true);
+  return [...new Uint8Array(b.buffer)].map(x=>hex2(x));
+}
+function showBytes(n, dist, volt){
+  const h=packet(n.id,dist,volt);
+  const g=(a,c,l)=>`<span class="bgrp">${a.map(x=>`<span class="byte ${c}">${x}</span>`).join('')}<small>${l}</small></span>`;
+  $('bytes').innerHTML = `<div class="kv" style="margin-bottom:6px">From <b>Node ${n.id} (${n.name})</b> on <b>CH ${n.ch} · ${freq(n.ch)} MHz</b> — ${n.ch===plugCh?'<span class="ok">plug can receive it</span>':'<span class="bad">plug is on CH '+plugCh+', will not receive it</span>'}</div>`+
+    g(h.slice(0,4),'b-node',`Node[4] = int ${n.id}`)+g(h.slice(4,8),'b-dist',`Distance[4] = float ${dist.toFixed(2)}`)+g(h.slice(8,12),'b-volt',`Voltage[4] = float ${volt.toFixed(2)}`);
+}
+function airPacket(n, text, kind){
+  const air=$('air'), top=n.lane+'%';
+  const ring=document.createElement('div'); ring.className='ring'; ring.style.top=top;
+  if(kind==='wrong') ring.style.borderColor='#5b6b86'; else if(n.id===2) ring.style.borderColor='var(--pink)';
+  air.appendChild(ring); setTimeout(()=>ring.remove(),1300);
+  const p=document.createElement('div'); p.className='packet '+kind+(kind==='go'?' '+n.cls:''); p.style.top=top; p.textContent=text; air.appendChild(p);
+  setTimeout(()=>p.remove(),1400);
+  if(kind==='wrong'){
+    const x=document.createElement('div'); x.className='xmark'; x.style.top=`calc(${top} + 22px)`; x.textContent=`CH${n.ch} ≠ CH${plugCh} ✕`;
+    air.appendChild(x); setTimeout(()=>x.remove(),1700);
+  }
+}
+
+/* ---------- firmware logic ---------- */
+const sensorOnline = () => tank.lastSeen!==0 && (Date.now()-tank.lastSeen) < TIMEOUT;
+function tankLevelPct(){ if(tank.lastSeen===0) return -1; return Math.round(Math.max(0,Math.min(100,(ON_CM-tank.distance)*100/(ON_CM-OFF_CM)))); }
+function setRelay(on){ if(relayOn!==on) log('ser',`Pump -> ${on?'ON':'OFF'}`); relayOn=on; }
+function runAutoLogic(){
+  ['d1','d2','d3','d4','d5'].forEach(i=>$(i).classList.remove('hl'));
+  if(!autoMode){ $('d4').classList.add('hl'); return; }
+  if(!sensorOnline()){ $('d5').classList.add('hl'); if(relayOn){ log('warn','sensorOnline() == false → fail-safe'); setRelay(false);} return; }
+  if(tank.distance>=ON_CM){ $('d1').classList.add('hl'); setRelay(true); }
+  else if(tank.distance<=OFF_CM){ $('d3').classList.add('hl'); setRelay(false); }
+  else $('d2').classList.add('hl');
+}
+function e22Hear(p){
+  if(loraMode==='off'){ log('warn',`✕ Node ${p.node} packet missed — E22 mode pins not driven yet`); return; }
+  if(loraMode==='config'){ log('warn',`✕ Node ${p.node} packet missed — E22 in config mode, radio OFF`); return; }
+  flash('bAux','aux',400); flash('bRx','rx',700);
+  const cls = p.node===1 ? 'rx' : 'rx2';
+  if(!booted){ uartBuf.push(p); log(cls,`E22 TXD ➜ GPIO7: ${packet(p.node,p.dist,p.volt).join(' ')}  (buffered — loop() not running)`); return; }
+  log(cls,`E22 TXD ➜ GPIO7: ${packet(p.node,p.dist,p.volt).join(' ')}`);
+  processPkt(p,false);
+}
+function processPkt(p, fromBuf){
+  if(filterOn && p.node!==1){ log('info',`LoraLoop(): node ${p.node} != MY_TANK_NODE → ignored (fix active)`); return; }
+  if(lastNodeSeen && p.node!==lastNodeSeen && !filterOn)
+    log('bad',`⚠ tank data now from Node ${p.node} (was Node ${lastNodeSeen}) — socket_1.ino does not check tank.node!`);
+  lastNodeSeen = p.node;
+  tank.node=p.node; tank.distance=p.dist; tank.battery=p.volt; tank.lastSeen=Date.now();
+  log('ser',`LoRa  node: ${p.node}  distance: ${p.dist.toFixed(2)} cm  battery: ${p.volt.toFixed(2)} V`+(fromBuf?'   (from buffer — old reading)':''));
+  if(!gotFirst){ gotFirst=true; stepAt(9); setTimeout(stepsAllDone,2500); log('star',`★ FIRST PACKET on CH ${plugCh} — link established`); }
+  $('airState').textContent=`Received Node ${p.node} on CH ${plugCh}: ${p.dist.toFixed(1)} cm`;
+  runAutoLogic();
+}
+
+/* ---------- transmit ---------- */
+function transmit(n){
+  const d=+n.dist.toFixed(2), v=+n.batt.toFixed(2);
+  showBytes(n,d,v); flash(n.k+'Aux','aux',900); flash(n.k+'Tx','tx',900);
+  if(n.ch!==plugCh){ airPacket(n,`N${n.id} · CH${n.ch}`,'wrong'); return; }
+  const lost = $('loss').checked && Math.random()<0.4;
+  airPacket(n,`N${n.id} · ${d.toFixed(1)} cm`, lost?'lost':'go');
+  setTimeout(()=>{
+    if(lost){ log('warn',`✕ Node ${n.id} packet lost in the air — no ACK, no retry`); return; }
+    if(n.ch!==plugCh) return;              // channel changed while in flight
+    e22Hear({node:n.id,dist:d,volt:v});
+  },1100);
+}
+
+/* ---------- channel changes ---------- */
+function setNodeCh(n, ch){
+  if(n.ch===ch) return;
+  n.ch=ch; $(n.k+'Ch').value=ch;
+  log('info',`(STM32 Node ${n.id} E22 re-programmed to CH ${ch} · ${freq(ch)} MHz ${india(ch)?'— India band ✓':'— outside India band ✕'}${ch===plugCh?' — matches plug':' — plug on CH '+plugCh+' will NOT hear it'})`);
+  render();
+}
+function setPlugCh(ch){
+  if(plugCh===ch) return;
+  plugCh=ch; $('plugCh').value=ch;
+  log('info',`(Plug E22 re-programmed to CH ${ch} with RF Setting tool → restarting plug)`);
+  $('log').appendChild(document.createElement('hr'));
+  boot();
+}
+
+/* ---------- render ---------- */
+function ago(ms){ const s=Math.floor(ms/1000); return s<60? s+' s ago' : Math.floor(s/60)+' min ago'; }
+function render(){
+  nodes.forEach(n=>{
+    $(n.k+'Water').style.height = Math.max(0,Math.min(100,120-n.dist))+'%';
+    $(n.k+'Beam').style.height = Math.max(0,(n.dist-20)/100*n.tankH-13)+'px';
+    $(n.k+'Beam').classList.toggle('off',!n.plugged);
+    $(n.k+'Dist').textContent = n.dist.toFixed(1)+' cm';
+    $(n.k+'Batt').textContent = n.batt.toFixed(2)+' V';
+    $(n.k+'State').textContent = n.plugged?'ONLINE':'UNPLUGGED';
+    $(n.k+'State').style.color = n.plugged?'':'var(--red)';
+    $(n.k+'Card').classList.toggle('off', !n.plugged);
+    $(n.k+'Pwr').classList.toggle('on', n.plugged);
+    $(n.k+'ChTxt').textContent = `CH ${n.ch} · ${freq(n.ch)} MHz`;
+    const m=$(n.k+'Match');
+    m.innerHTML = (n.ch===plugCh?'<span class="ok">✓ same as plug — received</span>':'<span class="bad">✕ plug on CH '+plugCh+' — not received</span>')+
+      (india(n.ch)?'':' · <span class="bad">outside India band</span>');
+  });
+  const ov = nodes[0].dist<=20.5;
+  $('n1Tank').classList.toggle('overflow', ov && relayOn);
+  if(ov && relayOn && !overflowWarned){ overflowWarned=true; log('bad','💦 Tank A OVERFLOWING — pump still ON!'); }
+  if(!ov) overflowWarned=false;
+
+  $('hdrCh').textContent=plugCh; $('hdrF').textContent=freq(plugCh)+' MHz';
+  $('hdrOk').textContent = india(plugCh)?'✓ inside':'✕ outside'; $('hdrOk').className = india(plugCh)?'ok':'bad';
+  $('airFreq').textContent=`CH ${plugCh} · ${freq(plugCh)} MHz`;
+  $('plugChTxt').textContent = plugCh;
+  const [a1, a2] = [nodes[0].plugged, nodes[1].plugged];
+  $('qOnly1').classList.toggle('cur', a1 && !a2);
+  $('qOnly2').classList.toggle('cur', !a1 && a2);
+  $('qBoth').classList.toggle('cur', a1 && a2);
+  if(!a1 && !a2 && booted) $('airState').textContent = 'No node is ON — nothing is transmitting';
+  $('plugChInfo').innerHTML = india(plugCh)?'<span class="ok">India ✓</span>':'<span class="bad">outside India band</span>';
+  $('chByte').textContent=hex2(plugCh); $('chByteLbl').textContent='CHAN = '+plugCh;
+  $('tN1').textContent=nodes[0].ch; $('tP').textContent=plugCh; $('tN2').textContent=nodes[1].ch;
+  $('rN1').innerHTML = nodes[0].ch===plugCh?'<span class="ok">✓ heard</span>':'<span class="bad">✕ not heard</span>';
+  $('rN2').innerHTML = nodes[1].ch===plugCh?(filterOn?'heard, then dropped by filter':'<span class="bad">⚠ heard — mixes into tank data</span>'):'<span class="ok">✕ not heard (good)</span>';
+  markScenario();
+
+  $('plug').classList.toggle('on',relayOn); $('pump').classList.toggle('on',relayOn);
+  $('n1Inlet').classList.toggle('on',relayOn);
+  $('relayTxt').textContent=relayOn?'HIGH':'LOW';
+  $('autoTxt').textContent=autoMode; $('onlineTxt').textContent=sensorOnline();
+  $('tnodeTxt').textContent=tank.node; $('tnodeTxt').style.color = tank.node===2?'var(--pink)':'';
+  $('seenTxt').textContent=tank.lastSeen?ago(Date.now()-tank.lastSeen):'never';
+
+  $('phoneCover').style.display = webUp?'none':'flex';
+  $('pDot').className='dot'+(webUp?' ok':''); $('pConn').textContent=webUp?'Online':'Offline';
+  const lp=$('pLora'); lp.textContent = loraOk===null?'--':(loraOk?'DETECTED':'NOT DETECTED'); lp.className='pill'+(loraOk?' on':'');
+  $('pLoraInfo').innerHTML = loraOk?`Address <b>0x0000</b> · Channel <b>${plugCh}</b>`:'Checking module…';
+  const lvl=tankLevelPct(), has=lvl>=0;
+  $('pLevel').textContent=has?lvl:'--'; $('pWater').style.height=(has?lvl:0)+'%';
+  $('pDist').textContent=has?tank.distance.toFixed(1):'--'; $('pBatt').textContent=has?tank.battery.toFixed(2):'--';
+  $('pNode').textContent=has?tank.node:'--'; $('pNodeTag').className = tank.node===2?'wrong':'';
+  $('pSeen').textContent=has?'updated '+ago(Date.now()-tank.lastSeen):'no data yet';
+  const ok=sensorOnline(), sn=$('pSensor'); sn.textContent=ok?'LoRa OK':(has?'SENSOR LOST':'WAITING'); sn.className='pill '+(ok?'on':'warn');
+  const st=$('pState'); st.textContent=relayOn?'RUNNING':'STOPPED'; st.className='pill'+(relayOn?' on':'');
+  $('pAuto').className='au'+(autoMode?' active':''); $('pAuto').textContent=autoMode?'✓ Auto mode active':'Switch to Auto mode';
+  $('pMode').textContent=autoMode?`Auto: ON below ${ON_CM} cm, OFF at ${OFF_CM} cm`:'Manual: pump stays as you set it';
+}
+function hlw(){
+  const v=228+Math.random()*4, i=relayOn?3.1+Math.random()*0.3:0, pf=relayOn?0.90+Math.random()*0.04:0;
+  $('pV').textContent=v.toFixed(1)+' V'; $('pI').textContent=i.toFixed(2)+' A'; $('pP').textContent=(v*i*pf).toFixed(0)+' W'; $('pPF').textContent=pf.toFixed(2);
+}
+
+/* ---------- tick ---------- */
+function tick(){
+  if(!running) return;
+  const now=Date.now(); simT+=200;
+  const a=nodes[0], b=nodes[1];
+  const use=(+$('use').value)*0.025+(burst>0?0.5:0); if(burst>0) burst--;
+  a.dist=Math.max(20,Math.min(120,a.dist+use-(relayOn?0.45:0)));
+  b.dist=67+43*Math.sin(2*Math.PI*simT/40000);          // Tank B: its own fill/empty cycle
+  nodes.forEach(n=>{ n.batt=Math.max(3.3,n.batt-0.00004); if(n.plugged && now-n.last>=n.every){ n.last=now; transmit(n);} });
+  if(booted && now-lastMeasured>3000){ lastMeasured=now; hlw(); runAutoLogic(); }
+  render();
+}
+
+/* ---------- controls ---------- */
+$('btnRun').onclick=()=>{ running=!running; $('btnRun').textContent=running?'⏸ Pause':'▶ Run'; };
+$('btnBoot').onclick=()=>{ $('log').appendChild(document.createElement('hr')); boot(); };
+$('btnUse').onclick=()=>{ burst=50; log('info','(heavy water use in Tank A)'); };
+function setPower(n, on){
+  if(n.plugged===on) return;
+  n.plugged=on; n.last=Date.now()-n.every+600;   // first packet ~0.6 s after switching on
+  log('info', on ? `(Node ${n.id} switched ON — transmitting on CH ${n.ch})` : `(Node ${n.id} switched OFF${n.id===1?' — plug will show SENSOR LOST after the timeout':''})`);
+  render();
+}
+nodes.forEach(n=> $(n.k+'Pwr').onclick = ()=> setPower(n, !n.plugged));
+$('qOnly1').onclick=()=>{ setPower(nodes[0],true);  setPower(nodes[1],false); };
+$('qOnly2').onclick=()=>{ setPower(nodes[0],false); setPower(nodes[1],true); };
+$('qBoth').onclick =()=>{ setPower(nodes[0],true);  setPower(nodes[1],true); };
+nodes.forEach(n=> $(n.k+'Ch').onchange = e => setNodeCh(n, +e.target.value));
+$('plugCh').onchange = e => setPlugCh(+e.target.value);
+$('filter').onchange = e => { filterOn=e.target.checked; log('info', filterOn?'(node-ID filter ON: only Node 1 accepted)':'(node-ID filter OFF: original socket_1.ino behaviour)'); render(); };
+const webOnly = fn => ()=>{ if(!webUp) return; fn(); runAutoLogic(); render(); };
+$('pOn').onclick  = webOnly(()=>{ log('info','GET /on');  autoMode=false; setRelay(true); });
+$('pOff').onclick = webOnly(()=>{ log('info','GET /off'); autoMode=false; setRelay(false); });
+$('pAuto').onclick= webOnly(()=>{ log('info','GET /auto'); autoMode=true; });
+
+drawSteps();
+setInterval(tick,200);
+boot();
+</script>
+</body>
+</html>
